@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Runbench</title>
+<style>
+  :root{
+    --bg: #0d1117;
+    --panel: #12181f;
+    --line: #232b34;
+    --ink: #d9e2ec;
+    --dim: #6b7785;
+    --accent: #5eead4;
+    --accent-dim: #1f3d38;
+    --error: #ff6b6b;
+    --mono: 'SF Mono', 'Fira Code', Consolas, monospace;
+    --sans: 'Inter', -apple-system, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    display:flex;
+    flex-direction:column;
+    height:100vh;
+    overflow:hidden;
+  }
+
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:10px 18px;
+    border-bottom:1px solid var(--line);
+    background:var(--panel);
+    flex-shrink:0;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .brand .mark{
+    width:18px;height:18px;
+    background:var(--accent);
+    border-radius:4px;
+    position:relative;
+    flex-shrink:0;
+  }
+  .brand .mark::after{
+    content:'';
+    position:absolute;
+    inset:5px;
+    background:var(--bg);
+    border-radius:2px;
+  }
+  .brand span{
+    font-weight:600;
+    letter-spacing:0.3px;
+    font-size:14px;
+  }
+  .brand .tag{
+    color:var(--dim);
+    font-size:11px;
+    font-family:var(--mono);
+    border-left:1px solid var(--line);
+    padding-left:10px;
+    margin-left:2px;
+  }
+
+  .controls{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  select, button{
+    background:#1a2129;
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:6px 12px;
+    font-family:var(--sans);
+    font-size:12.5px;
+    cursor:pointer;
+  }
+  select:hover, button:hover{ border-color:#3a4552; }
+  button.primary{
+    background:var(--accent);
+    color:#06201c;
+    border:none;
+    font-weight:600;
+  }
+  button.primary:hover{ filter:brightness(1.08); }
+  .status{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--dim);
+    display:flex;
+    align-items:center;
+    gap:6px;
+    min-width:90px;
+  }
+  .status .dot{
+    width:6px;height:6px;border-radius:50%;
+    background:var(--accent);
+    transition:background .2s;
+  }
+  .status.err .dot{ background:var(--error); }
+
+  main{
+    flex:1;
+    display:flex;
+    min-height:0;
+  }
+  .pane{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+  }
+  .pane + .pane{ border-left:1px solid var(--line); }
+
+  .pane-label{
+    padding:8px 14px;
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--dim);
+    text-transform:uppercase;
+    letter-spacing:1px;
+    border-bottom:1px solid var(--line);
+    background:#0f151c;
+    flex-shrink:0;
+  }
+
+  textarea{
+    flex:1;
+    background:var(--bg);
+    color:var(--ink);
+    border:none;
+    outline:none;
+    resize:none;
+    font-family:var(--mono);
+    font-size:13.5px;
+    line-height:1.6;
+    padding:16px;
+    tab-size:2;
+  }
+
+  #preview{
+    flex:1;
+    border:none;
+    background:#fff;
+  }
+
+  .error-bar{
+    display:none;
+    padding:8px 14px;
+    background:#2a1414;
+    color:var(--error);
+    font-family:var(--mono);
+    font-size:12px;
+    border-top:1px solid #4a1f1f;
+    flex-shrink:0;
+    white-space:pre-wrap;
+  }
+  .error-bar.show{ display:block; }
+
+  ::-webkit-scrollbar{ width:10px; height:10px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+  ::-webkit-scrollbar-thumb{ background:#2a333d; border-radius:5px; }
+
+  @media (max-width: 760px){
+    main{ flex-direction:column; }
+    .pane + .pane{ border-left:none; border-top:1px solid var(--line); }
+    header{ flex-wrap:wrap; gap:8px; }
+  }
+
+  /* AI snippet panel */
+  #aiPanel{
+    position:fixed;
+    right:18px;
+    bottom:18px;
+    width:230px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    box-shadow:0 8px 30px rgba(0,0,0,0.45);
+    z-index:50;
+    overflow:hidden;
+    font-size:12.5px;
+  }
+  #aiPanel .ai-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:9px 12px;
+    background:var(--accent-dim);
+    cursor:pointer;
+    user-select:none;
+  }
+  #aiPanel .ai-head span{
+    font-weight:600;
+    color:var(--accent);
+    letter-spacing:0.3px;
+    font-size:12px;
+  }
+  #aiPanel .ai-head .chev{
+    color:var(--accent);
+    transition:transform .15s;
+    font-size:11px;
+  }
+  #aiPanel.collapsed .ai-head .chev{ transform:rotate(-90deg); }
+  #aiPanel.collapsed .ai-body{ display:none; }
+  #aiPanel .ai-body{
+    padding:12px;
+    display:flex;
+    flex-direction:column;
+    gap:9px;
+  }
+  #aiPanel .row{
+    display:flex;
+    gap:6px;
+  }
+  #aiPanel input[type=number]{
+    flex:1;
+    background:#1a2129;
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:6px;
+    padding:6px 8px;
+    font-family:var(--mono);
+    font-size:12.5px;
+    width:0;
+    min-width:0;
+  }
+  #aiPanel input[type=number]:focus{ outline:none; border-color:var(--accent); }
+  #aiPanel button{
+    padding:6px 10px;
+    font-size:12px;
+    white-space:nowrap;
+  }
+  #aiPanel .hint{
+    color:var(--dim);
+    font-size:10.5px;
+    line-height:1.4;
+  }
+  #chips{
+    display:flex;
+    flex-wrap:wrap;
+    gap:5px;
+  }
+  .chip{
+    background:#1a2129;
+    border:1px solid var(--line);
+    color:var(--dim);
+    border-radius:5px;
+    padding:2px 8px;
+    font-family:var(--mono);
+    font-size:11px;
+    cursor:pointer;
+  }
+  .chip:hover{ border-color:var(--accent); color:var(--accent); }
+  .ai-msg{
+    font-family:var(--mono);
+    font-size:11px;
+    min-height:14px;
+    color:var(--accent);
+  }
+  .ai-msg.err{ color:var(--error); }
+  #aiPanel hr{
+    border:none;
+    border-top:1px solid var(--line);
+    margin:2px 0;
+  }
+  .mem-chip{
+    font-family:var(--mono);
+    font-size:10px;
+    color:var(--accent);
+    background:rgba(94,234,212,0.1);
+    border:1px solid var(--accent-dim);
+    border-radius:20px;
+    padding:2px 8px;
+    white-space:nowrap;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark"></div>
+    <span>Runbench</span>
+    <span class="tag">type code → see it run</span>
+  </div>
+  <div class="controls">
+    <div class="status" id="status"><div class="dot"></div><span>live</span></div>
+    <select id="autorun">
+      <option value="on">auto-run: on</option>
+      <option value="off">auto-run: off</option>
+    </select>
+    <button id="runBtn" class="primary">Run ▸</button>
+  </div>
+</header>
+
+<main>
+  <div class="pane">
+    <div class="pane-label">Your code (HTML — include &lt;style&gt; / &lt;script&gt; inline)</div>
+    <textarea id="code" spellcheck="false"></textarea>
+  </div>
+  <div class="pane">
+    <div class="pane-label">Result</div>
+    <iframe id="preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
+    <div class="error-bar" id="errorBar"></div>
+  </div>
+</main>
+
+<div id="aiPanel">
+  <div class="ai-head" id="aiHead">
+    <span>⚡ AI · Snippets</span>
+    <span style="display:flex;align-items:center;gap:8px;">
+      <span id="memChip" class="mem-chip">💾 0 saved</span>
+      <span class="chev">▾</span>
+    </span>
+  </div>
+  <div class="ai-body">
+    <div class="row">
+      <input type="number" id="numInput" placeholder="#" min="1">
+      <button id="loadBtn">Load ▸</button>
+    </div>
+    <div class="ai-msg" id="aiMsg"></div>
+    <hr>
+    <div class="row">
+      <input type="number" id="saveNumInput" placeholder="save as #" min="1">
+      <button id="saveBtn">Save</button>
+    </div>
+    <div class="hint">Type a number in the top box + Enter (or Load) to bring that snippet in and run it. Use the bottom box to save what's currently in the editor under a number.</div>
+    <div id="chips"></div>
+    <hr>
+    <button id="clearBtn" style="width:100%">Clear editor</button>
+  </div>
+</div>
+
+<script>
+const codeEl = document.getElementById('code');
+const preview = document.getElementById('preview');
+const errorBar = document.getElementById('errorBar');
+const statusEl = document.getElementById('status');
+const runBtn = document.getElementById('runBtn');
+const autorunSel = document.getElementById('autorun');
+
+const starter = `<!-- Type any HTML/CSS/JS here. This box IS the code. -->
+<style>
+  body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#0d1117;
+    font-family:sans-serif;
+  }
+  h1{
+    color:#5eead4;
+    font-size:28px;
+    text-align:center;
+  }
+  button{
+    margin-top:14px;
+    padding:8px 16px;
+    border-radius:6px;
+    border:none;
+    background:#5eead4;
+    color:#06201c;
+    font-weight:600;
+    cursor:pointer;
+  }
+</style>
+
+<div style="text-align:center">
+  <h1 id="msg">edit the code on the left →</h1>
+  <button onclick="document.getElementById('msg').textContent='it works!'">click me</button>
+</div>`;
+
+codeEl.value = starter;
+
+// catch runtime errors from inside the iframe
+window.addEventListener('message', (e) => {
+  if (e.data && e.data.__runbenchError) {
+    showError(e.data.__runbenchError);
+  }
+});
+
+function showError(msg){
+  errorBar.textContent = msg;
+  errorBar.classList.add('show');
+  statusEl.classList.add('err');
+  statusEl.querySelector('span').textContent = 'error';
+}
+
+function clearError(){
+  errorBar.classList.remove('show');
+  statusEl.classList.remove('err');
+  statusEl.querySelector('span').textContent = 'live';
+}
+
+function run(){
+  clearError();
+  const userCode = codeEl.value;
+  // Inject an error listener into the iframe doc so runtime JS errors
+  // in the user's code get reported back up, instead of failing silently.
+  const wrapped = `
+    <script>
+      window.onerror = function(msg, src, line, col){
+        parent.postMessage({__runbenchError: msg + ' (line ' + line + ')'}, '*');
+      };
+    <\/script>
+    ${userCode}
+  `;
+  preview.srcdoc = wrapped;
+}
+
+let timer = null;
+codeEl.addEventListener('input', () => {
+  if (autorunSel.value !== 'on') return;
+  clearTimeout(timer);
+  timer = setTimeout(run, 400);
+});
+
+runBtn.addEventListener('click', run);
+
+// keyboard shortcut: Ctrl/Cmd+Enter to run
+codeEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    run();
+  }
+  // basic tab support in the textarea
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const start = codeEl.selectionStart, end = codeEl.selectionEnd;
+    codeEl.value = codeEl.value.slice(0, start) + '  ' + codeEl.value.slice(end);
+    codeEl.selectionStart = codeEl.selectionEnd = start + 2;
+  }
+});
+
+run();
+
+/* ---------- AI snippet panel ---------- */
+const STORAGE_KEY = 'runbench_snippets_v1';
+
+function loadSnippetsFromDisk(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }catch(e){
+    return {};
+  }
+}
+function persistSnippets(){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snippets));
+    return true;
+  }catch(e){
+    return false;
+  }
+}
+
+const snippets = loadSnippetsFromDisk(); // persists across reloads on this browser
+
+const aiPanel = document.getElementById('aiPanel');
+const aiHead = document.getElementById('aiHead');
+const numInput = document.getElementById('numInput');
+const loadBtn = document.getElementById('loadBtn');
+const saveNumInput = document.getElementById('saveNumInput');
+const saveBtn = document.getElementById('saveBtn');
+const clearBtn = document.getElementById('clearBtn');
+const aiMsg = document.getElementById('aiMsg');
+const chipsEl = document.getElementById('chips');
+
+aiHead.addEventListener('click', () => aiPanel.classList.toggle('collapsed'));
+
+function flash(msg, isErr){
+  aiMsg.textContent = msg;
+  aiMsg.classList.toggle('err', !!isErr);
+  setTimeout(() => { if (aiMsg.textContent === msg) aiMsg.textContent = ''; }, 2200);
+}
+
+function renderChips(){
+  const nums = Object.keys(snippets).sort((a,b) => a - b);
+  chipsEl.innerHTML = '';
+  nums.forEach(n => {
+    const c = document.createElement('div');
+    c.className = 'chip';
+    c.textContent = '#' + n;
+    c.title = 'Load snippet ' + n;
+    c.addEventListener('click', () => loadSnippet(n));
+    chipsEl.appendChild(c);
+  });
+}
+
+function updateMemChip(){
+  const count = Object.keys(snippets).length;
+  document.getElementById('memChip').textContent = '💾 ' + count + ' saved';
+}
+
+// restore whatever was already saved on this browser, on page load
+renderChips();
+updateMemChip();
+
+function saveSnippet(){
+  const n = saveNumInput.value.trim();
+  if (!n){ flash('enter a number to save under', true); return; }
+  snippets[n] = codeEl.value;
+  const ok = persistSnippets();
+  flash(ok ? 'saved as #' + n + ' (persisted)' : 'saved, but browser storage failed', !ok);
+  saveNumInput.value = '';
+  renderChips();
+  updateMemChip();
+}
+
+function loadSnippet(n){
+  n = (n !== undefined ? n : numInput.value).trim();
+  if (!n){ flash('enter a number first', true); return; }
+  if (!(n in snippets)){ flash('no snippet saved as #' + n, true); return; }
+  codeEl.value = snippets[n];
+  run();
+  flash('loaded #' + n);
+}
+
+function clearEditor(){
+  codeEl.value = '';
+  preview.srcdoc = '';
+  clearError();
+  flash('editor cleared');
+}
+
+loadBtn.addEventListener('click', () => loadSnippet());
+numInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadSnippet(); });
+
+saveBtn.addEventListener('click', saveSnippet);
+saveNumInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveSnippet(); });
+
+clearBtn.addEventListener('click', clearEditor);
+</script>
+
+</body>
+</html>
